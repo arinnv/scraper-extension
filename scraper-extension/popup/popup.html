@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    
+    <!-- Navigasi Tab -->
+    <div class="tabs" style="display: flex; border-bottom: 1px solid #334155; margin-bottom: 12px;">
+      <button class="tab-btn active" id="tab-config" style="flex: 1; background: none; border: none; border-bottom: 2px solid #38bdf8; color: #38bdf8; padding: 10px; font-weight: bold; cursor: pointer;">Konfigurasi</button>
+      <button class="tab-btn" id="tab-result" style="flex: 1; background: none; border: none; border-bottom: 2px solid transparent; color: #94a3b8; padding: 10px; font-weight: bold; cursor: pointer;">Hasil Scraping</button>
+    </div>
+
+    <!-- KONTEN TAB 1: KONFIGURASI -->
+    <div id="content-config">
+      <!-- Header -->
+      <div class="header">
+        <div>
+          <h2>1. Konfigurasi Fetch</h2>
+          <p>Atur kategori, mode, jadwal, dan opsi sebelum memulai.</p>
+        </div>
+      </div>
+
+      <!-- Mode Pencarian -->
+      <div>
+        <label>Mode Pencarian <span>*</span></label>
+        <div class="toggle-wrapper">
+          <span class="toggle-label" id="modeLabel">Mencari Data Baru (Finding)</span>
+          <label class="switch">
+            <input type="checkbox" id="modeToggle" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <div class="flex-between">
+            <label>Kategori</label>
+            <span class="text-xs">Enter/Koma</span>
+          </div>
+          <input type="text" id="kategoriInput" placeholder="Ketik lalu Enter...">
+          <div class="tag-container" id="kategoriTags"></div>
+        </div>
+        
+        <div class="col">
+          <div class="flex-between">
+            <label># Hashtag</label>
+            <span class="text-xs">Enter/Koma</span>
+          </div>
+          <input type="text" id="hashtagInput" placeholder="#disdikjabar...">
+          <div class="tag-container" id="hashtagTags"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex-between">
+          <label>Keyword</label>
+          <span class="text-xs">Enter/Koma</span>
+        </div>
+        <input type="text" id="keywordInput" placeholder="Pendaftaran sekolah...">
+        <div class="tag-container" id="keywordTags"></div>
+      </div>
+
+      <div>
+        <label>Target Akun</label>
+        <div class="row">
+          <select id="targetPlatform" style="width: 80px;">
+            <option value="ig">IG</option>
+            <option value="fb">FB</option>
+          </select>
+          <input type="text" id="targetAccount" placeholder="@username atau URL profil">
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div>
+        <label>Metode Pengambilan</label>
+        <div class="row">
+          <button class="btn-primary" style="flex: 1; background: #1e293b; border: 1px solid #0ea5e9; color: #0ea5e9;">Manual</button>
+          <button class="btn-secondary" style="flex: 1; opacity: 0.5; cursor: not-allowed;" disabled>Terjadwal (Segera)</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label>Kuota / Run</label>
+          <input type="text" id="kuotaInput" value="300">
+        </div>
+        <div class="col" style="justify-content: flex-end;">
+          <span class="text-xs" style="color: #f59e0b;">⚠️ Pastikan tab IG/FB aktif.</span>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="flex-between mt-2">
+        <button class="btn-secondary" id="btnReset">Reset</button>
+        <button class="btn-primary" id="btnSave" style="width: auto; padding: 10px 24px;">Simpan & Mulai</button>
+      </div>
+      
+      <div class="text-xs" style="text-align: center; margin-top: 8px;">
+        Status: <span id="statusText" style="color: #10b981;">Siap</span>
+      </div>
+    </div>
+
+    <!-- KONTEN TAB 2: HASIL SCRAPING (Tersembunyi secara default) -->
+    <div id="content-result" style="display: none; max-height: 400px; overflow-y: auto;">
+      <h2 style="margin-bottom: 12px;">Data Terakhir</h2>
+      <div id="resultDataContainer">
+        <p class="text-xs">Belum ada data. Silakan lakukan scraping.</p>
+      </div>
+      <!-- <div class="flex-between mt-4" id="exportButtons" style="display: none;">
+        <button class="btn-primary" id="btnExportCSV" style="background: #10b981; width: 48%;">Export CSV</button>
+        <button class="btn-primary" id="btnExportJSON" style="background: #10b981; width: 48%;">Export JSON</button>
+      </div> -->
+
+      <div class="flex-between mt-4" id="exportButtons" style="display: none;">
+        <button class="btn-primary" id="btnExportCSV" style="background: #10b981; width: 30%;">CSV</button>
+        <button class="btn-primary" id="btnExportJSON" style="background: #10b981; width: 30%;">JSON</button>
+        <button class="btn-secondary" id="btnClearResult" style="width: 30%; border-color: #ef4444; color: #ef4444;">Hapus</button>
+      </div>
+    </div>
+
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
