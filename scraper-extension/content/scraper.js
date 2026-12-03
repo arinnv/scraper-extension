@@ -52,7 +52,8 @@ if (!window.__IG_SCRAPER_INJECTED__) {
 
       // Klik satu per satu
       for (const btn of viewRepliesBtns) {
-         console.log('[IG-Scraper] Mengklik View Replies:', btn.innerText);
+        // debug button view replies
+        //  console.log('[IG-Scraper] Mengklik View Replies:', btn.innerText);
          
          btn.click(); // Langsung klik button-nya, bukan span di dalamnya
          
@@ -158,24 +159,35 @@ if (!window.__IG_SCRAPER_INJECTED__) {
     let MAX_POSTS = parseInt(config.quota, 10);
     if (isNaN(MAX_POSTS) || MAX_POSTS < 1) MAX_POSTS = 2;
     
-    const MAX_COMMENTS = 50; 
+    const MAX_COMMENTS = parseInt(config.maxComments, 10) || 50; 
 
     sendProgress(`Mencari maksimal ${MAX_POSTS} link postingan...`);
     
-    const allLinks = document.querySelectorAll('a[role="link"][href*="/p/"], a[role="link"][href*="/reel/"]');
-    const lockedPostIds = new Set();
+    // AUTO-SCROLL PROFIL
+    const uniquePostIds = new Set();
+    let scrollAttempts = 0;
     
-    for (const a of allLinks) {
-      if (!a.querySelector('img')) continue; 
-      const href = a.getAttribute('href') || '';
-      const m = href.match(/\/(p|reel)\/([A-Za-z0-9_-]+)/);
-      if (m) {
-        lockedPostIds.add(m[2]); 
-        if (lockedPostIds.size >= MAX_POSTS) break; 
+    while (uniquePostIds.size < MAX_POSTS && scrollAttempts < 10) {
+      const allLinks = document.querySelectorAll('a[role="link"][href*="/p/"], a[role="link"][href*="/reel/"]');
+      
+      for (const a of allLinks) {
+        if (!a.querySelector('img')) continue; 
+        const href = a.getAttribute('href') || '';
+        const m = href.match(/\/(p|reel)\/([A-Za-z0-9_-]+)/);
+        if (m) {
+          uniquePostIds.add(m[2]); 
+          if (uniquePostIds.size >= MAX_POSTS) break; 
+        }
+      }
+      
+      if (uniquePostIds.size < MAX_POSTS) {
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        await sleep(2000); 
+        scrollAttempts++;
       }
     }
     
-    const idArray = Array.from(lockedPostIds);
+    const idArray = Array.from(uniquePostIds);
     if (idArray.length === 0) throw new Error('Tidak ada postingan ditemukan.');
     
     sendProgress(`Ditemukan ${idArray.length} postingan. Mulai memproses...`);
@@ -185,7 +197,15 @@ if (!window.__IG_SCRAPER_INJECTED__) {
       const id = idArray[i];
       sendProgress(`Memproses ${i + 1}/${idArray.length} (${id})...`);
 
+      // Cari anchor dengan pencarian yang lebih kuat (antisipasi jika di-scroll jauh)
       let anchor = document.querySelector(`a[href*="/p/${id}/"], a[href*="/reel/${id}/"]`);
+      if (!anchor) {
+        // Fallback: cari manual di semua link
+        const allLinks = document.querySelectorAll('a[href*="/p/"], a[href*="/reel/"]');
+        for (const a of allLinks) {
+          if (a.href.includes(id)) { anchor = a; break; }
+        }
+      }
       if (!anchor) continue;
 
       const { likes, totalComments } = await hoverAndReadMeta(anchor);
@@ -204,7 +224,7 @@ if (!window.__IG_SCRAPER_INJECTED__) {
         continue;
       }
 
-      await sleep(1500); 
+      await sleep(1200); 
 
       const article = dialog.querySelector('article');
       const username = extractUsername(article);
@@ -216,7 +236,7 @@ if (!window.__IG_SCRAPER_INJECTED__) {
       const h1 = article.querySelector('h1');
       if (h1) postCaption = h1.innerText.trim();
 
-      // --- D. EKSTRAKSI KOMENTAR (DENGAN EXPAND THREAD) ---
+      // --- EKSTRAKSI KOMENTAR ---
       const scrollableDivs = Array.from(article.querySelectorAll('div')).filter(d => {
         const style = window.getComputedStyle(d);
         return (style.overflowY === 'scroll' || style.overflowY === 'auto') && d.scrollHeight > d.clientHeight;
@@ -225,40 +245,21 @@ if (!window.__IG_SCRAPER_INJECTED__) {
 
       const comments = [];
       const seen = new Set();
+      
       let noNewCommentsCount = 0;
       let loopCount = 0;
 
-      while (comments.length < MAX_COMMENTS && noNewCommentsCount < 3 && loopCount < 15) {
+      // LOOP UTAMA
+      while (comments.length < MAX_COMMENTS && noNewCommentsCount < 3 && loopCount < 20) {
         loopCount++;
         
-        // // 1. KLIK "LOAD MORE COMMENTS" UTAMA
-        // const allButtons = Array.from(article.querySelectorAll('button, div[role="button"]'));
-        // let clickedLoadMore = false;
+        let clickedLoadMore = false;
 
-        // for (const btn of allButtons) {
-        //   const svg = btn.querySelector('svg');
-        //   const ariaLabel = svg ? (svg.getAttribute('aria-label') || '') : (btn.getAttribute('aria-label') || '');
-        //   const btnText = btn.innerText || '';
-        //   if (/load more|muat lebih|more comments|komentar lainnya/i.test(ariaLabel + btnText) && !btn.dataset.scrapedLoadMore) {
-        //     btn.click();
-        //     btn.dataset.scrapedLoadMore = 'true';
-        //     await humanDelay(1000, 1500); 
-        //     clickedLoadMore = true;
-        //     break; 
-        //   }
-        // }
-        
-
-
-        // --- CEK KUOTA DINI ---
-        // Jika komentar sudah mencapai target, langsung hentikan loop!
-        if (comments.length >= MAX_COMMENTS) {
-            break;
-        }
+        if (comments.length >= MAX_COMMENTS) break;
 
         // 1. KLIK "LOAD MORE COMMENTS"
+        // Selama komentar belum penuh, kita paksa cari tombol Load More
         const allButtons = Array.from(article.querySelectorAll('button, div[role="button"]'));
-        let clickedLoadMore = false;
 
         for (const btn of allButtons) {
           const svg = btn.querySelector('svg');
@@ -266,28 +267,25 @@ if (!window.__IG_SCRAPER_INJECTED__) {
           const btnText = btn.innerText || '';
           if (/load more|muat lebih|more comments|komentar lainnya/i.test(ariaLabel + btnText)) {
             btn.click();
-            await humanDelay(800, 1200); 
+            await humanDelay(1000, 1500); 
             clickedLoadMore = true;
             break; 
           }
         }
 
-        // Cek kuota lagi sebelum buka thread
         if (comments.length >= MAX_COMMENTS) break;
 
-
-
-
-        // 2. BUKA SEMUA THREAD (VIEW REPLIES)
-        // Fungsi ini akan menekan semua "View replies" secara agresif sampai tidak ada lagi
-        await expandAllThreads(article, sleep);
+        // 2. BUKA SEMUA THREAD
+        if (MAX_COMMENTS > 1) {
+            await expandAllThreads(article, sleep);
+        }
 
         // 3. EKSTRAK KOMENTAR
         const times = Array.from(article.querySelectorAll('time[datetime]'));
         let newInThisLoop = 0;
 
         for (const time of times) {
-          if (comments.length >= MAX_COMMENTS) break;
+          if (comments.length >= MAX_COMMENTS) break; 
           if (time === mainTime) continue;
 
           let node = time.closest('li') || time.parentElement;
@@ -316,12 +314,13 @@ if (!window.__IG_SCRAPER_INJECTED__) {
         }
 
         // 4. SCROLL
-        if (!clickedLoadMore) {
+        if (comments.length < MAX_COMMENTS) {
           const previousScrollTop = commentContainer.scrollTop;
-          commentContainer.scrollBy({ top: 800, behavior: 'smooth' });
-          await humanDelay(800, 1200); 
+          commentContainer.scrollBy({ top: 1000, behavior: 'smooth' });
+          await humanDelay(1000, 1500); 
 
-          if (newInThisLoop === 0 && commentContainer.scrollTop === previousScrollTop) {
+          // PERBAIKAN: Jika tidak ada komentar baru DAN tidak ada klik Load More, baru hitung gagal
+          if (newInThisLoop === 0 && !clickedLoadMore && commentContainer.scrollTop === previousScrollTop) {
              noNewCommentsCount++;
           } else {
              noNewCommentsCount = 0;
@@ -354,7 +353,7 @@ if (!window.__IG_SCRAPER_INJECTED__) {
         if (!document.querySelector('div[role="dialog"]')) break;
       }
 
-      await sleep(800); 
+      await sleep(1000); 
     }
 
     return results;
