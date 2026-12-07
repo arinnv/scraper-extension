@@ -237,7 +237,7 @@ if (!window.__IG_SCRAPER_INJECTED__) {
     let MAX_POSTS = parseInt(config.quota, 10);
     if (isNaN(MAX_POSTS) || MAX_POSTS < 1) MAX_POSTS = 2;
     
-    const MAX_COMMENTS = parseInt(config.maxComments, 10) || 25; 
+    const MAX_COMMENTS = parseInt(config.maxComments, 10) || 1; 
     const filterHashtags = config.hashtags || [];
     const filterKeywords = config.keywords || [];
 
