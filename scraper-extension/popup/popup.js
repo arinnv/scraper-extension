@@ -88,14 +88,46 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // });
 
+    // let html = '';
+    // currentResults.forEach((r, i) => {
+
+    //   html += `
+    //     <div class="card">
+    //       <h4>Post ${i+1} oleh @${r.username || 'unknown'}</h4>
+    //       <p style="margin-bottom: 4px;">Likes: <b>${r.likes || 0}</b> | Total Komentar: <b>${r.commentsCount || 0}</b></p>
+    //       <p style="margin-bottom: 6px; font-size: 11px;">Tanggal: ${r.postDatetime ? new Date(r.postDatetime).toLocaleString() : '-'}</p>
+    //       <p style="margin-top: 6px; margin-bottom: 6px; font-style: italic;">"${r.postCaption || '-'}"</p>
+          
+    //       <p style="font-weight: bold; margin-bottom: 4px; color: #38bdf8;">Data Komentar Terkumpul (${r.comments.length}):</p>
+    //       <div style="max-height: 100px; overflow-y: auto; font-size: 11px; background: #0f172a; padding: 6px; border-radius: 4px;">
+    //         ${r.comments.map(c => `<div style="margin-bottom:4px;"><b>@${c.account}</b>: ${c.text}</div>`).join('') || 'Tidak ada komentar'}
+    //       </div>
+    //     </div>
+    //   `;
+    // });
+
     let html = '';
     currentResults.forEach((r, i) => {
+      // Tampilkan preview jika itu gambar
+      let mediaHtml = '';
+      if (r.mediaType === 'image' && r.mediaUrl) {
+         mediaHtml = `<img src="${r.mediaUrl}" style="max-width: 100%; max-height: 120px; object-fit: cover; border-radius: 4px; margin-top: 4px;">`;
+      } else if (r.mediaType === 'video') {
+         mediaHtml = `<p style="font-size: 11px; color: #f59e0b; margin-top: 4px;">🎥 Video Post</p>`;
+      }
 
       html += `
         <div class="card">
-          <h4>Post ${i+1} oleh @${r.username || 'unknown'}</h4>
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
+            <h4 style="margin: 0;">Post ${i+1} oleh @${r.username || 'unknown'}</h4>
+            <button class="btn-open-post" data-url="${r.url}" style="background: #0ea5e9; color: white; border: none; border-radius: 4px; padding: 4px 8px; font-size: 11px; cursor: pointer;">Buka Post ↗</button>
+          </div>
+          
           <p style="margin-bottom: 4px;">Likes: <b>${r.likes || 0}</b> | Total Komentar: <b>${r.commentsCount || 0}</b></p>
           <p style="margin-bottom: 6px; font-size: 11px;">Tanggal: ${r.postDatetime ? new Date(r.postDatetime).toLocaleString() : '-'}</p>
+          
+          ${mediaHtml}
+
           <p style="margin-top: 6px; margin-bottom: 6px; font-style: italic;">"${r.postCaption || '-'}"</p>
           
           <p style="font-weight: bold; margin-bottom: 4px; color: #38bdf8;">Data Komentar Terkumpul (${r.comments.length}):</p>
@@ -106,6 +138,26 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     });
     resultDataContainer.innerHTML = html;
+
+    // Tambahkan event listener untuk semua tombol "Buka Post"
+    const openPostBtns = resultDataContainer.querySelectorAll('.btn-open-post');
+    openPostBtns.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const url = e.target.getAttribute('data-url');
+        if (url) {
+          // 1. Dapatkan tab yang sedang aktif
+          chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+            if (tabs[0]) {
+              // 2. Ubah URL tab tersebut ke URL postingan
+              chrome.tabs.update(tabs[0].id, { url: url }, () => {
+                // 3. Tutup popup setelah tab diarahkan
+                window.close(); 
+              });
+            }
+          });
+        }
+      });
+    });
   }
 
   // --- 4. FUNGSI TAG INPUT & CONFIG ---

@@ -149,27 +149,105 @@ if (!window.__IG_SCRAPER_INJECTED__) {
     return username;
   }
 
+    // Fungsi untuk mengecek apakah teks cocok dengan filter Hashtag/Keyword
+  function isTextMatching(text, hashtags, keywords) {
+    if (!text) return false;
+    
+    // Ubah ke huruf kecil agar pencarian tidak case-sensitive
+    const lowerText = text.toLowerCase();
+    
+    // 1. Cek Keyword (Jika user mengisi keyword, teks harus mengandung salah satu)
+    let keywordMatch = false;
+    if (keywords && keywords.length > 0) {
+      keywordMatch = keywords.some(kw => lowerText.includes(kw.toLowerCase()));
+      if (!keywordMatch) return false; // Jika ada filter keyword tapi tidak cocok, langsung gugur
+    } else {
+      keywordMatch = true; // Jika tidak ada filter keyword, anggap cocok
+    }
+
+    // 2. Cek Hashtag (Jika user mengisi hashtag, teks harus mengandung salah satu)
+    let hashtagMatch = false;
+    if (hashtags && hashtags.length > 0) {
+      // Bersihkan input user, buang tanda # jika ada
+      const cleanHashtags = hashtags.map(h => h.replace('#', '').toLowerCase());
+      // Cari pola #hashtag di dalam teks
+      hashtagMatch = cleanHashtags.some(tag => lowerText.includes(`#${tag}`));
+      if (!hashtagMatch) return false; // Jika ada filter hashtag tapi tidak cocok, langsung gugur
+    } else {
+      hashtagMatch = true; // Jika tidak ada filter hashtag, anggap cocok
+    }
+
+    return true; // Lolos semua filter
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // FUNGSI BANTU: EKSTRAK MEDIA (GAMBAR / VIDEO) DI OVERLAY
+  // ═══════════════════════════════════════════════════════════
+  function extractMedia(article) {
+    let mediaUrl = '';
+    let mediaType = 'none';
+
+    // 1. Cek Video (Prioritas Utama)
+    // Video biasanya memiliki atribut src atau currentSrc
+    const videoEl = article.querySelector('video');
+    if (videoEl) {
+      const src = videoEl.getAttribute('src') || videoEl.querySelector('source')?.src || videoEl.currentSrc;
+      if (src) {
+        mediaUrl = src;
+        mediaType = 'video';
+        // Catatan: Jika src berawalan 'blob:', URL ini bersifat sementara.
+      }
+    }
+
+    // 2. Cek Gambar (Jika tidak ada video)
+    // Gambar utama biasanya berada di dalam div[role="button"] atau div dengan ukuran besar
+    if (!mediaUrl) {
+      const imgElements = Array.from(article.querySelectorAll('img'));
+      
+      // Cari gambar yang ukurannya besar (bukan avatar)
+      const mainImage = imgElements.find(img => {
+        const src = img.getAttribute('src') || '';
+        // Filter: minimal 300px, atau dari CDN instagram
+        const w = img.naturalWidth || 0;
+        const h = img.naturalHeight || 0;
+        const isLarge = w > 300 || h > 300;
+        const isCdn = /cdninstagram|fbcdn/i.test(src) && !src.startsWith('blob:');
+        return (isLarge || isCdn) && img.alt !== 'Profil foto';
+      });
+
+      if (mainImage) {
+        const src = mainImage.getAttribute('src') || mainImage.currentSrc;
+        if (src && !src.startsWith('blob:')) {
+           mediaUrl = src;
+           mediaType = 'image';
+        }
+      }
+    }
+
+    return { mediaUrl, mediaType };
+  }
+
   // ═══════════════════════════════════════════════════════════
   // LOGIKA UTAMA SCRAPING
   // ═══════════════════════════════════════════════════════════
-  async function executeScrapingLogic(config, sendProgress) {
+    async function executeScrapingLogic(config, sendProgress) {
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const humanDelay = (min = 800, max = 1200) => sleep(Math.floor(Math.random() * (max - min + 1) + min));
     
     let MAX_POSTS = parseInt(config.quota, 10);
     if (isNaN(MAX_POSTS) || MAX_POSTS < 1) MAX_POSTS = 2;
     
-    const MAX_COMMENTS = parseInt(config.maxComments, 10) || 50; 
+    const MAX_COMMENTS = parseInt(config.maxComments, 10) || 25; 
+    const filterHashtags = config.hashtags || [];
+    const filterKeywords = config.keywords || [];
 
     sendProgress(`Mencari maksimal ${MAX_POSTS} link postingan...`);
     
-    // AUTO-SCROLL PROFIL
+    // ... (AUTO-SCROLL PROFIL SAMA SEPERTI SEBELUMNYA) ...
     const uniquePostIds = new Set();
     let scrollAttempts = 0;
-    
     while (uniquePostIds.size < MAX_POSTS && scrollAttempts < 10) {
       const allLinks = document.querySelectorAll('a[role="link"][href*="/p/"], a[role="link"][href*="/reel/"]');
-      
       for (const a of allLinks) {
         if (!a.querySelector('img')) continue; 
         const href = a.getAttribute('href') || '';
@@ -179,7 +257,6 @@ if (!window.__IG_SCRAPER_INJECTED__) {
           if (uniquePostIds.size >= MAX_POSTS) break; 
         }
       }
-      
       if (uniquePostIds.size < MAX_POSTS) {
         window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
         await sleep(2000); 
@@ -197,19 +274,10 @@ if (!window.__IG_SCRAPER_INJECTED__) {
       const id = idArray[i];
       sendProgress(`Memproses ${i + 1}/${idArray.length} (${id})...`);
 
-      // Cari anchor dengan pencarian yang lebih kuat (antisipasi jika di-scroll jauh)
       let anchor = document.querySelector(`a[href*="/p/${id}/"], a[href*="/reel/${id}/"]`);
-      if (!anchor) {
-        // Fallback: cari manual di semua link
-        const allLinks = document.querySelectorAll('a[href*="/p/"], a[href*="/reel/"]');
-        for (const a of allLinks) {
-          if (a.href.includes(id)) { anchor = a; break; }
-        }
-      }
       if (!anchor) continue;
 
-      const { likes, totalComments } = await hoverAndReadMeta(anchor);
-      
+      // Buka Overlay
       anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
       
       let dialog = null;
@@ -227,14 +295,36 @@ if (!window.__IG_SCRAPER_INJECTED__) {
       await sleep(1200); 
 
       const article = dialog.querySelector('article');
+      
+      // Ambil Caption untuk Filter
+      let postCaption = '';
+      const h1 = article.querySelector('h1');
+      if (h1) postCaption = h1.innerText.trim();
+
+      // TAMBAHKAN INI UNTUK MENGAMBIL MEDIA
+      const { mediaUrl, mediaType } = extractMedia(article);
+
+      // ========================================================
+      // FILTER 1: CEK CAPTION POSTINGAN UTAMA
+      // ========================================================
+      if (!isTextMatching(postCaption, filterHashtags, filterKeywords)) {
+         sendProgress(`Skip ${id}: Caption tidak cocok dengan filter.`, 'info');
+         
+         // Tutup Overlay
+         const closeBtn = dialog.querySelector('svg[aria-label*="Close"], svg[aria-label*="Tutup"]');
+         if (closeBtn) (closeBtn.closest('div[role="button"]') || closeBtn).click();
+         else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+         
+         await sleep(1000);
+         continue; // Lanjut ke postingan berikutnya (Early Exit)
+      }
+
+      // Jika lolos filter caption, baru ambil data lengkap
+      const { likes, totalComments } = await hoverAndReadMeta(anchor); // Hover dilakukan setelah validasi agar hemat waktu
       const username = extractUsername(article);
       
       const mainTime = article.querySelector('time[datetime]');
       const postDatetime = mainTime ? mainTime.getAttribute('datetime') : null;
-      
-      let postCaption = '';
-      const h1 = article.querySelector('h1');
-      if (h1) postCaption = h1.innerText.trim();
 
       // --- EKSTRAKSI KOMENTAR ---
       const scrollableDivs = Array.from(article.querySelectorAll('div')).filter(d => {
@@ -245,11 +335,9 @@ if (!window.__IG_SCRAPER_INJECTED__) {
 
       const comments = [];
       const seen = new Set();
-      
       let noNewCommentsCount = 0;
       let loopCount = 0;
 
-      // LOOP UTAMA
       while (comments.length < MAX_COMMENTS && noNewCommentsCount < 3 && loopCount < 20) {
         loopCount++;
         
@@ -258,9 +346,7 @@ if (!window.__IG_SCRAPER_INJECTED__) {
         if (comments.length >= MAX_COMMENTS) break;
 
         // 1. KLIK "LOAD MORE COMMENTS"
-        // Selama komentar belum penuh, kita paksa cari tombol Load More
         const allButtons = Array.from(article.querySelectorAll('button, div[role="button"]'));
-
         for (const btn of allButtons) {
           const svg = btn.querySelector('svg');
           const ariaLabel = svg ? (svg.getAttribute('aria-label') || '') : (btn.getAttribute('aria-label') || '');
@@ -303,13 +389,19 @@ if (!window.__IG_SCRAPER_INJECTED__) {
             text = text.replace(/\n?\d+\s*likes?/gi, '').replace(/\n?Reply\b/gi, '').replace(/\n+/g, ' ').trim();
           }
 
+          // ========================================================
+          // FILTER 2: CEK TEKS KOMENTAR
+          // ========================================================
           if (text && text.length > 0) {
-            comments.push({
-              account: h3.innerText.trim(),
-              text: text,
-              datetime: time.getAttribute('datetime')
-            });
-            newInThisLoop++;
+            if (isTextMatching(text, filterHashtags, filterKeywords)) {
+                comments.push({
+                  account: h3.innerText.trim(),
+                  text: text,
+                  datetime: time.getAttribute('datetime')
+                });
+                newInThisLoop++;
+            }
+            // Jika tidak cocok, komentar diabaikan (tidak masuk ke array `comments`)
           }
         }
 
@@ -319,7 +411,6 @@ if (!window.__IG_SCRAPER_INJECTED__) {
           commentContainer.scrollBy({ top: 1000, behavior: 'smooth' });
           await humanDelay(1000, 1500); 
 
-          // PERBAIKAN: Jika tidak ada komentar baru DAN tidak ada klik Load More, baru hitung gagal
           if (newInThisLoop === 0 && !clickedLoadMore && commentContainer.scrollTop === previousScrollTop) {
              noNewCommentsCount++;
           } else {
@@ -328,25 +419,30 @@ if (!window.__IG_SCRAPER_INJECTED__) {
         }
       }
 
-      results.push({
-        id,
-        url: `https://www.instagram.com/p/${id}/`,
-        username: username,
-        likes: likes,
-        commentsCount: totalComments,
-        scrapedCommentsCount: comments.length,
-        postDatetime,
-        postCaption,
-        comments
-      });
+      // Simpan hasil hanya jika ada komentar yang lolos filter
+      // (Opsional: Kamu bisa menghapus if ini jika ingin tetap menyimpan postingan meski 0 komentar)
+      if (comments.length > 0) {
+        results.push({
+            id,
+            url: `https://www.instagram.com/p/${id}/`,
+            username: username,
+            likes: likes,
+            commentsCount: totalComments,
+            scrapedCommentsCount: comments.length,
+            postDatetime,
+            postCaption,
+            mediaUrl: mediaUrl,
+            mediaType: mediaType,
+            comments
+        });
+      } else {
+        sendProgress(`Skip ${id}: Tidak ada komentar yang cocok.`, 'info');
+      }
 
       // Tutup Overlay
       const closeBtn = dialog.querySelector('svg[aria-label*="Close"], svg[aria-label*="Tutup"]');
-      if (closeBtn) {
-        (closeBtn.closest('div[role="button"]') || closeBtn).click();
-      } else {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
-      }
+      if (closeBtn) (closeBtn.closest('div[role="button"]') || closeBtn).click();
+      else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
       
       for (let t = 0; t < 10; t++) {
         await sleep(200); 
