@@ -21,7 +21,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnReset = document.getElementById('btnReset');
   const statusText = document.getElementById('statusText');
 
-  let config = { mode: 'finding', categories: [], hashtags: [], keywords: [], targetPlatform: 'ig', targetAccount: '', quota: 300 };
+  const ignoreMainPost = document.getElementById('ignoreMainPost');
+  const ignoreComments = document.getElementById('ignoreComments');
+
+  const dateFromInput = document.getElementById('dateFrom');
+  const dateToInput = document.getElementById('dateTo');
+
+  let config = { mode: 'finding', categories: [], hashtags: [], keywords: [], targetPlatform: 'ig', targetAccount: '', quota: 300, maxComments: 50, ignoreMain: false, ignoreComments: false };
   let currentResults = []; // Menyimpan data di memori popup
 
   // --- 2. LOGIKA NAVIGASI TAB ---
@@ -40,6 +46,27 @@ document.addEventListener('DOMContentLoaded', () => {
     renderResultUI(); // Render ulang saat tab dibuka
   });
 
+  // Fungsi untuk membungkus keyword/hashtag dengan <mark>
+  function highlightText(text, keywords, hashtags) {
+    if (!text) return '-';
+    let result = text;
+    
+    // Gabungkan filter
+    const allFilters = [...(keywords || []), ...(hashtags || [])];
+    
+    allFilters.forEach(filter => {
+      if (!filter) return;
+      // Bersihkan tanda # untuk pencarian regex (escape karakter khusus)
+      const cleanFilter = filter.replace('#', '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      
+      // Regex: Cari kata tersebut, tidak peduli huruf besar/kecil, dan bungkus dengan <mark>
+      const regex = new RegExp(`(${cleanFilter})`, 'gi');
+      result = result.replace(regex, '<mark style="background: #facc15; color: #000; padding: 0 2px; border-radius: 2px;">$1</mark>');
+    });
+
+    return result;
+  }
+  
   // --- 3. FUNGSI RENDER DATA KE UI ---
   function renderResultUI() {
     if (!currentResults || currentResults.length === 0) {
@@ -50,71 +77,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     exportButtons.style.display = 'flex';
     
-    // let html = '';
-    // currentResults.forEach((r, i) => {
-    //   html += `
-    //     <div class="card">
-    //       <h4>Post ${i+1} (${r.id})</h4>
-    //       <p style="margin-bottom: 6px;">Tanggal: ${r.postDatetime ? new Date(r.postDatetime).toLocaleString() : '-'}</p>
-    //       <p style="margin-bottom: 6px;">Caption: ${r.postCaption || '-'}</p>
-    //       <p style="font-weight: bold; margin-bottom: 4px;">Komentar (${r.comments.length}):</p>
-    //       <div style="max-height: 100px; overflow-y: auto; font-size: 11px; background: #0f172a; padding: 6px; border-radius: 4px;">
-    //         ${r.comments.map(c => `<div style="margin-bottom:4px;"><b>@${c.account}</b>: ${c.text}</div>`).join('') || 'Tidak ada komentar'}
-    //       </div>
-    //     </div>
-    //   `;
-
-    // let html = '';
-    // currentResults.forEach((r, i) => {
-    //   // Tampilkan media pertama jika ada
-    //   const mediaHtml = r.media && r.media.length > 0 
-    //     ? `<img src="${r.media[0].url}" style="max-width: 100%; max-height: 150px; border-radius: 4px; margin-top: 6px; object-fit: cover;">` 
-    //     : '';
-
-    //   html += `
-    //     <div class="card">
-    //       <h4>Post ${i+1} oleh @${r.username || 'unknown'}</h4>
-    //       <p style="margin-bottom: 4px;">Likes: <b>${r.likes || 0}</b> | Total Komentar: <b>${r.commentsCount || 0}</b></p>
-    //       <p style="margin-bottom: 6px; font-size: 11px;">Tanggal: ${r.postDatetime ? new Date(r.postDatetime).toLocaleString() : '-'}</p>
-    //       ${mediaHtml}
-    //       <p style="margin-top: 6px; margin-bottom: 6px; font-style: italic;">"${r.postCaption || '-'}"</p>
-          
-    //       <p style="font-weight: bold; margin-bottom: 4px; color: #38bdf8;">Data Komentar Terkumpul (${r.comments.length}):</p>
-    //       <div style="max-height: 100px; overflow-y: auto; font-size: 11px; background: #0f172a; padding: 6px; border-radius: 4px;">
-    //         ${r.comments.map(c => `<div style="margin-bottom:4px;"><b>@${c.account}</b>: ${c.text}</div>`).join('') || 'Tidak ada komentar'}
-    //       </div>
-    //     </div>
-    //   `;
-
-    // });
-
-    // let html = '';
-    // currentResults.forEach((r, i) => {
-
-    //   html += `
-    //     <div class="card">
-    //       <h4>Post ${i+1} oleh @${r.username || 'unknown'}</h4>
-    //       <p style="margin-bottom: 4px;">Likes: <b>${r.likes || 0}</b> | Total Komentar: <b>${r.commentsCount || 0}</b></p>
-    //       <p style="margin-bottom: 6px; font-size: 11px;">Tanggal: ${r.postDatetime ? new Date(r.postDatetime).toLocaleString() : '-'}</p>
-    //       <p style="margin-top: 6px; margin-bottom: 6px; font-style: italic;">"${r.postCaption || '-'}"</p>
-          
-    //       <p style="font-weight: bold; margin-bottom: 4px; color: #38bdf8;">Data Komentar Terkumpul (${r.comments.length}):</p>
-    //       <div style="max-height: 100px; overflow-y: auto; font-size: 11px; background: #0f172a; padding: 6px; border-radius: 4px;">
-    //         ${r.comments.map(c => `<div style="margin-bottom:4px;"><b>@${c.account}</b>: ${c.text}</div>`).join('') || 'Tidak ada komentar'}
-    //       </div>
-    //     </div>
-    //   `;
-    // });
-
     let html = '';
     currentResults.forEach((r, i) => {
-      // Tampilkan preview jika itu gambar
       let mediaHtml = '';
       if (r.mediaType === 'image' && r.mediaUrl) {
-         mediaHtml = `<img src="${r.mediaUrl}" style="max-width: 100%; max-height: 120px; object-fit: cover; border-radius: 4px; margin-top: 4px;">`;
+        mediaHtml = `<img src="${r.mediaUrl}" style="max-width: 100%; max-height: 120px; object-fit: cover; border-radius: 4px; margin-top: 4px;">`;
       } else if (r.mediaType === 'video') {
-         mediaHtml = `<p style="font-size: 11px; color: #f59e0b; margin-top: 4px;">🎥 Video Post</p>`;
+        mediaHtml = `<p style="font-size: 11px; color: #f59e0b; margin-top: 4px;">🎥 Video Post</p>`;
       }
+
+      // Terapkan highlight ke Caption
+      const highlightedCaption = highlightText(r.postCaption, config.keywords, config.hashtags);
 
       html += `
         <div class="card">
@@ -137,6 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       `;
     });
+
     resultDataContainer.innerHTML = html;
 
     // Tambahkan event listener untuk semua tombol "Buka Post"
@@ -237,7 +211,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
     config.targetPlatform = targetPlatform.value;
     config.targetAccount = targetAccount.value.trim();
-    config.quota = kuotaInput.value.trim(); 
+    config.quota = kuotaInput.value.trim();
+    
+    config.ignoreMain = ignoreMainPost.checked; 
+    config.ignoreComments = ignoreComments.checked;
+
+    // validasi dan penyimpnanan tanggal
+    const dateFromRaw = dateFromInput.value; // Hasilnya: "2026-12-01T14:30"
+    const dateToRaw = dateToInput.value;
+
+    // Validasi: "Mulai Dari" Wajib Diisi
+    if (!dateFromRaw) {
+      statusText.textContent = '⚠️ "Mulai Dari" wajib diisi!';
+      statusText.style.color = '#ef4444';
+      return; 
+    }
+
+    // Konversi dari YYYY-MM-DDTHH:mm ke DD-MM-YYYY HH:mm agar sesuai scraper.js
+    function formatDateForScraper(rawDate) {
+      if (!rawDate) return '';
+      const [datePart, timePart] = rawDate.split('T');
+      const [year, month, day] = datePart.split('-');
+      return `${day}-${month}-${year} ${timePart}`;
+    }
+
+    config.dateFrom = formatDateForScraper(dateFromRaw);
+    config.dateTo = formatDateForScraper(dateToRaw);
     
     chrome.storage.local.set({ scrapeConfig: config }, () => {
       statusText.textContent = 'Config disimpan. Memvalidasi...';
@@ -330,6 +329,22 @@ document.addEventListener('DOMContentLoaded', () => {
       targetPlatform.value = config.targetPlatform;
       targetAccount.value = config.targetAccount;
       kuotaInput.value = config.quota || 300;
+
+      ignoreMainPost.checked = config.ignoreMain || false;
+      ignoreComments.checked = config.ignoreComments || false;
+
+            // Pulihkan nilai input tanggal (Konversi balik ke format YYYY-MM-DDTHH:mm)
+      if (config.dateFrom) {
+        const [date, time] = config.dateFrom.split(' ');
+        const [d, m, y] = date.split('-');
+        dateFromInput.value = `${y}-${m}-${d}T${time}`;
+      }
+      if (config.dateTo) {
+        const [date, time] = config.dateTo.split(' ');
+        const [d, m, y] = date.split('-');
+        dateToInput.value = `${y}-${m}-${d}T${time}`;
+      }
+
       renderKategori(); renderHashtag(); renderKeyword();
     }
     

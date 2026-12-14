@@ -65,6 +65,17 @@
         <div class="tag-container" id="keywordTags"></div>
       </div>
 
+      <div style="display: flex; gap: 16px; margin-top: 8px;">
+        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cbd5e1; cursor: pointer;">
+          <input type="checkbox" id="ignoreMainPost" style="width: auto; margin: 0;">
+          Abaikan Main Post (Cek Komentar Saja)
+        </label>
+        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cbd5e1; cursor: pointer;">
+          <input type="checkbox" id="ignoreComments" style="width: auto; margin: 0;">
+          Abaikan Komentar (Cek Caption Saja)
+        </label>
+      </div>
+
       <div>
         <label>Target Akun</label>
         <div class="row">
@@ -93,6 +104,24 @@
         </div>
         <div class="col" style="justify-content: flex-end;">
           <span class="text-xs" style="color: #f59e0b;">⚠️ Pastikan tab IG/FB aktif.</span>
+        </div>
+      </div>
+
+      <!-- RENTANG TANGGAL -->
+      <div style="margin-bottom: 12px;">
+        <div style="text-align: center; margin-bottom: 8px; font-size: 11px; font-weight: bold; color: #94a3b8;">RENTANG TANGGAL</div>
+        <div class="row">
+          <div class="col">
+            <label>MULAI DARI <span style="color: red;">*</span></label>
+            <input type="datetime-local" id="dateFrom" style="width: 100%; color-scheme: dark;">
+          </div>
+          <div class="col">
+            <label>SAMPAI DENGAN</label>
+            <input type="datetime-local" id="dateTo" style="width: 100%; color-scheme: dark;">
+          </div>
+        </div>
+        <div style="font-size: 10px; color: #64748b; margin-top: 4px;">
+          *Pilih tanggal dan jam menggunakan kalender.
         </div>
       </div>
 
